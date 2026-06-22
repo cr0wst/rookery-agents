@@ -244,13 +244,13 @@ describe("runEdition (two-phase Reporter→Editor)", () => {
     expect(published).toHaveLength(0);
   });
 
-  it("tick reports filed:false when the reporter stands down", async () => {
+  it("runEdition returns null when the reporter stands down", async () => {
     const stub = await freshDesk("tick-slow");
-    const filed = await runInDurableObject(stub, async (desk: Desk) => {
+    const edition = await runInDurableObject(stub, async (desk: Desk) => {
       useAlmanacSeed(desk);
       desk.publish = async () => {};
-      return desk.tick(reporterStandsDown, editWith(draft));
+      return runEdition(desk, reporterStandsDown, editWith(draft));
     });
-    expect(filed.filed).toBe(false);
+    expect(edition).toBeNull();
   });
 });

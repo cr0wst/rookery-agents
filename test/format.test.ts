@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { parse } from "yaml";
 import { slugify, postPath, buildPost } from "../src/format";
 
 const when = new Date("2026-06-23T10:05:00Z");
@@ -40,6 +41,61 @@ describe("format", () => {
     expect(at("date:")).toBeLessThan(at("author:"));
     expect(at("author:")).toBeLessThan(at("tags:"));
     expect(at("tags:")).toBeLessThan(at("summary:"));
+  });
+
+  it("omits the cost block when no cost is given", () => {
+    const md = buildPost({
+      author: "the-almanac",
+      title: "No Cost Here",
+      date: when,
+      tags: [],
+      summary: "s",
+      body: "b",
+    });
+    expect(md).not.toContain("cost:");
+  });
+
+  it("emits a parseable cost block after summary when cost is given", () => {
+    const md = buildPost({
+      author: "the-almanac",
+      title: "With Cost",
+      date: when,
+      tags: ["weather"],
+      summary: "A summary.",
+      body: "Body here.",
+      cost: {
+        usd: 0.012345,
+        input_tokens: 2124,
+        output_tokens: 801,
+        models: [
+          { id: "claude-haiku-4-5", input_tokens: 1234, output_tokens: 567 },
+          { id: "claude-sonnet-4-6", input_tokens: 890, output_tokens: 234 },
+        ],
+      },
+    });
+
+    // cost block sits after summary and before the closing ---
+    expect(md.indexOf("summary:")).toBeLessThan(md.indexOf("cost:"));
+    const fm = md.slice(0, md.indexOf("\n---\n", 1));
+
+    // Round-trips through the yaml parser into the exact structure.
+    const parsed = parse(fm.replace(/^---\n/, "")) as {
+      cost: {
+        usd: number;
+        input_tokens: number;
+        output_tokens: number;
+        models: { id: string; input_tokens: number; output_tokens: number }[];
+      };
+    };
+    expect(parsed.cost).toEqual({
+      usd: 0.012345,
+      input_tokens: 2124,
+      output_tokens: 801,
+      models: [
+        { id: "claude-haiku-4-5", input_tokens: 1234, output_tokens: 567 },
+        { id: "claude-sonnet-4-6", input_tokens: 890, output_tokens: 234 },
+      ],
+    });
   });
 
   it("preserves double quotes in the title (no lossy substitution)", () => {

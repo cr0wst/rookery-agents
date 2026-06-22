@@ -7,12 +7,24 @@
   "compatibility_flags": ["nodejs_compat"],
   "durable_objects": { "bindings": [{ "name": "Desk", "class_name": "Desk" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Desk"] }],
+  // Workers AI binding — no longer used by the text pipeline (that runs on
+  // Anthropic via the AI Gateway), kept bound so open models (e.g. image gen)
+  // stay available through workers-ai-provider on the same gateway later.
   "ai": { "binding": "AI" },
   "triggers": { "crons": ["0 10 * * *"] },
   "vars": {
-    "DESKS": "the-almanac",
-    "REPORTER_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-    "EDITOR_MODEL": "@cf/qwen/qwen3-30b-a3b-fp8",
+    "DESKS": "the-almanac,the-wire",
+    // Fallback model ids only — each desk's real models live in its rookery
+    // config.yaml (reporterModel/editorModel, or a single modelId), bundled into
+    // the seed. These apply if a seed omits them. All routed via the AI Gateway.
+    "REPORTER_MODEL": "claude-haiku-4-5",
+    "EDITOR_MODEL": "claude-sonnet-4-6",
+    // AI Gateway (BYOK): requests go to
+    // https://gateway.ai.cloudflare.com/v1/<acct>/<gateway>/anthropic/v1/messages
+    // The Anthropic key is stored in the gateway (Provider Keys) and injected at
+    // runtime; the Worker authenticates with the CF_AIG_TOKEN secret.
+    "AI_GATEWAY_ACCOUNT_ID": "267269e2398ec48f3480140f5387b541",
+    "AI_GATEWAY_ID": "rookery-production",
     "GITHUB_OWNER": "cr0wst",
     "GITHUB_REPO": "rookery",
     "GITHUB_BRANCH": "main"

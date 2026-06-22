@@ -1,14 +1,16 @@
-import { runWithTools } from "@cloudflare/ai-utils";
+import { generateText, jsonSchema, stepCountIs, tool } from "ai";
+import type { LanguageModel } from "ai";
 import type { Desk } from "./desk";
 import { buildPost, postPath } from "./format";
+import { computeCost, type Usage } from "./cost";
 
-/** A finished edition assembled from a verified brief + the editor's draft. */
+/** A finished edition ready to file. Generic across desks (the almanac, the wire,
+ *  …) — the post the reader sees. Beat-specific provenance (an almanac's verified
+ *  on-this-day fact, etc.) is recorded to memory separately, not carried here. */
 export interface Edition {
   title: string;
   summary: string;
   body: string;
-  on_this_day: string;
-  quote: string;
   slug: string;
   tags?: string[];
 }
@@ -36,40 +38,45 @@ export interface EditorDraft {
 
 /**
  * The shape `researchPhase` needs from a tool loop. The real implementation is
- * `defaultReporterRun` (wraps `runWithTools` against Workers AI). Tests inject a
- * deterministic fake that drives the supplied tools directly — no live AI.
+ * `defaultReporterRun` (an `ai` SDK `generateText` multi-step loop against the
+ * reporter's model). Tests inject a deterministic fake that drives the supplied
+ * tools directly — no live AI.
  *
- * `ai` is the `env.AI` binding and `model` the model id; both are typed loosely
- * (`unknown`/`string`) so the global runtime `Ai` type and the `Ai` type bundled
- * inside `@cloudflare/ai-utils` don't clash here — `defaultReporterRun` casts at
- * the `runWithTools` boundary.
+ * `model` is a configured `ai` SDK `LanguageModel` (built by `Desk.model`, which
+ * routes through the Cloudflare AI Gateway). `system` and `prompt` are passed
+ * straight to `generateText`.
  */
 export type ReporterRun = (args: {
-  ai: unknown;
-  model: string;
-  messages: RoleScopedChatInput[];
-  tools: AiTextGenerationToolInputWithFunction[];
+  model: LanguageModel;
+  system: string;
+  prompt: string;
+  tools: ReporterTool[];
+  /** Optional usage sink. `defaultReporterRun` reports the loop's cumulative
+   *  token usage here; fakes that ignore it simply yield no usage. */
+  onUsage?: (u: { inputTokens: number; outputTokens: number }) => void;
 }) => Promise<unknown>;
 
 /**
  * The shape `editPhase` needs from a single (tool-free) text generation. The
- * real implementation is `defaultEditorRun` (wraps `env.AI.run`). Tests inject a
- * fake that returns a canned JSON string. Returns the raw model text, which the
- * caller parses into an `EditorDraft`.
+ * real implementation is `defaultEditorRun` (an `ai` SDK `generateText` call).
+ * Tests inject a fake that returns a canned JSON string. Returns the raw model
+ * text, which the caller parses into an `EditorDraft`.
  */
 export type EditorRun = (args: {
-  ai: unknown;
-  model: string;
-  messages: RoleScopedChatInput[];
+  model: LanguageModel;
+  system: string;
+  prompt: string;
+  /** Optional usage sink — see `ReporterRun.onUsage`. */
+  onUsage?: (u: { inputTokens: number; outputTokens: number }) => void;
 }) => Promise<string>;
 
 /**
- * The library's tool shape: the inner `function` object (name/description/
- * parameters) plus an executable `function(args) => Promise<string>`. We mirror
- * the `@cloudflare/ai-utils` `AiTextGenerationToolInputWithFunction` type here
- * (without importing it) so `defaultReporterRun` and the fake runner agree.
+ * Our tool shape: name/description + a JSON-Schema `parameters` object, plus an
+ * executable `function(args) => Promise<string>`. `defaultReporterRun` adapts
+ * these to `ai` SDK tools (`jsonSchema(parameters)` + `execute`), while the test
+ * fakes call `function` directly — so both agree on one definition.
  */
-export interface AiTextGenerationToolInputWithFunction {
+export interface ReporterTool {
   name: string;
   description: string;
   parameters: {
@@ -131,28 +138,35 @@ export async function fetchUrlText(url: string, limit = 8000): Promise<string> {
   return body.slice(0, limit);
 }
 
-/** The default reporter runner: a real Workers AI tool-calling loop, bounded. */
-export const defaultReporterRun: ReporterRun = ({ ai, model, messages, tools }) =>
-  runWithTools(
-    // The runtime `Ai` binding and ai-utils' bundled `Ai`/model types are
-    // structurally identical but nominally distinct across the two copies of
-    // @cloudflare/workers-types; cast at this single boundary.
-    ai as Parameters<typeof runWithTools>[0],
-    model as Parameters<typeof runWithTools>[1],
-    { messages, tools: tools as Parameters<typeof runWithTools>[2]["tools"] },
-    { maxRecursiveToolRuns: 6, strictValidation: true },
+/** The default reporter runner: a bounded `ai` SDK tool-calling loop. The tools
+ *  carry their own executors, so the SDK calls them and feeds results back until
+ *  the model stops or the step cap is hit (a slow day where it never submits). */
+export const defaultReporterRun: ReporterRun = async (args) => {
+  const { model, system, prompt, tools } = args;
+  const sdkTools = Object.fromEntries(
+    tools.map((t) => [
+      t.name,
+      tool({
+        description: t.description,
+        // `parameters` is a hand-written JSON Schema; our loose `type: string`
+        // fields don't match JSONSchema7's literal type names, so cast here.
+        inputSchema: jsonSchema(t.parameters as Parameters<typeof jsonSchema>[0]),
+        execute: (args) => t.function(args as Record<string, unknown>),
+      }),
+    ]),
   );
+  // `.usage` here is cumulative across the multi-step tool loop.
+  const res = await generateText({ model, system, prompt, tools: sdkTools, stopWhen: stepCountIs(8) });
+  args.onUsage?.({ inputTokens: res.usage.inputTokens ?? 0, outputTokens: res.usage.outputTokens ?? 0 });
+};
 
-/** The default editor runner: a single, tool-free `env.AI.run` text generation. */
-export const defaultEditorRun: EditorRun = async ({ ai, model, messages }) => {
-  // Cast at the boundary: `model` is a runtime string (not a literal key of
-  // `AiModels`), so route through the unknown-model `run(string, ...)` overload;
-  // `ai` is loosely typed here as `unknown`.
-  const binding = ai as Ai;
-  const res = (await binding.run(model, { messages } as Record<string, unknown>)) as {
-    response?: string;
-  };
-  return typeof res?.response === "string" ? res.response : "";
+/** The default editor runner: a single, tool-free `generateText`. Returns the
+ *  raw text, which `editPhase` parses into an `EditorDraft`. */
+export const defaultEditorRun: EditorRun = async (args) => {
+  const { model, system, prompt } = args;
+  const res = await generateText({ model, system, prompt });
+  args.onUsage?.({ inputTokens: res.usage.inputTokens ?? 0, outputTokens: res.usage.outputTokens ?? 0 });
+  return res.text;
 };
 
 /**
@@ -166,6 +180,7 @@ export const defaultEditorRun: EditorRun = async ({ ai, model, messages }) => {
 export async function researchPhase(
   agent: Desk,
   run: ReporterRun = defaultReporterRun,
+  onUsage?: (u: { inputTokens: number; outputTokens: number }) => void,
 ): Promise<Brief | null> {
   const seed = agent.seed();
   if (!seed) throw new Error(`No seed for desk "${agent.name}"`);
@@ -193,7 +208,7 @@ export async function researchPhase(
     `Only submit_brief once you have a real source_url you fetched. Invent nothing.\n\n` +
     `Today is ${today} (UTC). Location: ${loc.city} (${loc.lat},${loc.lon}).`;
 
-  const tools: AiTextGenerationToolInputWithFunction[] = [
+  const tools: ReporterTool[] = [
     {
       name: "fetch_forecast",
       description: "Today's forecast for the desk's location (Open-Meteo JSON).",
@@ -256,13 +271,11 @@ export async function researchPhase(
   ];
 
   await run({
-    ai: agent.ai,
-    model: agent.reporterModel,
-    messages: [
-      { role: "system", content: system },
-      { role: "user", content: "Research today's Almanac brief." },
-    ],
+    model: agent.model(agent.reporterModel),
+    system,
+    prompt: "Research today's Almanac brief.",
     tools,
+    onUsage,
   });
 
   console.log(`[researchPhase] reporter loop finished; brief=${!!brief}`);
@@ -301,6 +314,7 @@ export async function editPhase(
   agent: Desk,
   brief: Brief,
   run: EditorRun = defaultEditorRun,
+  onUsage?: (u: { inputTokens: number; outputTokens: number }) => void,
 ): Promise<EditorDraft | null> {
   const seed = agent.seed();
   if (!seed) throw new Error(`No seed for desk "${agent.name}"`);
@@ -322,12 +336,10 @@ export async function editPhase(
     `"the-almanac".`;
 
   const raw = await run({
-    ai: agent.ai,
-    model: agent.editorModel,
-    messages: [
-      { role: "system", content: system },
-      { role: "user", content: "Write today's Almanac from the verified brief." },
-    ],
+    model: agent.model(agent.editorModel),
+    system,
+    prompt: "Write today's Almanac from the verified brief.",
+    onUsage,
   });
 
   const json = extractJsonObject(raw);
@@ -372,13 +384,21 @@ export async function runEdition(
   const seed = agent.seed();
   if (!seed) throw new Error(`No seed for desk "${agent.name}"`);
 
-  const brief = await researchPhase(agent, reporterRun);
+  // Token usage per model pass, tagged with the desk's model ids (the runner
+  // only sees a LanguageModel object). Empty under fake runners → no cost block.
+  const usages: Usage[] = [];
+
+  const brief = await researchPhase(agent, reporterRun, (u) =>
+    usages.push({ model: agent.reporterModel, ...u }),
+  );
   if (!brief) {
     console.log(`[runEdition] reporter stood down; filed=false`);
     return null;
   }
 
-  const draft = await editPhase(agent, brief, editorRun);
+  const draft = await editPhase(agent, brief, editorRun, (u) =>
+    usages.push({ model: agent.editorModel, ...u }),
+  );
   if (!draft) {
     console.log(`[runEdition] editor produced no usable draft; filed=false`);
     return null;
@@ -392,11 +412,10 @@ export async function runEdition(
     summary: draft.summary,
     body: draft.body,
     slug: draft.slug,
-    on_this_day: brief.on_this_day,
-    quote: brief.quote ?? "",
     tags,
   };
 
+  const cost = computeCost(usages);
   const date = new Date();
   const md = buildPost({
     author: seed.id,
@@ -405,6 +424,7 @@ export async function runEdition(
     tags: e.tags ?? [],
     summary: e.summary,
     body: e.body,
+    cost,
   });
   await agent.publish(postPath(seed.id, date, e.slug), md, `${seed.id}: ${e.title}`);
   await agent.recordCovered({

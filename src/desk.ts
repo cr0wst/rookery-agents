@@ -1,8 +1,11 @@
 import { Agent } from "agents";
+import { createAnthropic } from "@ai-sdk/anthropic";
+import type { LanguageModel } from "ai";
 import seeds from "./seeds.generated.json";
 import { MEMORY_DDL, coveredKey, serializeMemory, type MemorySnapshot } from "./memory";
 import { commitFile } from "./github";
-import { runEdition, type ReporterRun, type EditorRun, type Edition } from "./almanac";
+import type { Edition } from "./almanac";
+import { BEATS } from "./beats";
 
 /** Persisted, client-syncable agent state. The durable memory tables (covered,
  *  ideas, likes, dislikes) live in SQLite via `this.sql`; this small state blob
@@ -29,6 +32,13 @@ export interface Seed {
     beat: string;
     location?: DeskLocation;
     sources?: unknown;
+    // Per-desk model ids (live in the desk's rookery config.yaml, bundled into
+    // the seed). A two-model desk sets reporterModel + editorModel; a single-
+    // model desk sets modelId. The engine reads these, falling back to the
+    // global wrangler vars if a seed omits them.
+    modelId?: string;
+    reporterModel?: string;
+    editorModel?: string;
   };
 }
 
@@ -94,20 +104,53 @@ export class Desk extends Agent<Env, DeskState> {
     return rows.length > 0;
   }
 
-  /** The Workers AI binding. Public so the beat (`almanac.ts`) can run its tool
-   *  loop without reaching into the DO's protected `env`. */
+  /** The Workers AI binding. Unused by the text pipeline (that runs on Anthropic
+   *  via the AI Gateway) — kept public so a future open-model use (e.g. image
+   *  generation through workers-ai-provider) can reach it without touching the
+   *  DO's protected `env`. */
   get ai(): Ai {
     return this.env.AI;
   }
 
-  /** The model the reporter researches with (accuracy-focused, drives tools). */
-  get reporterModel(): string {
-    return this.env.REPORTER_MODEL;
+  /**
+   * Build an Anthropic language model for the given model id, routed through the
+   * Cloudflare AI Gateway so every call's token usage is logged in one place.
+   * The beat (`almanac.ts`) calls this with `reporterModel` / `editorModel`.
+   */
+  model(id: string): LanguageModel {
+    const base =
+      `https://gateway.ai.cloudflare.com/v1/${this.env.AI_GATEWAY_ACCOUNT_ID}` +
+      `/${this.env.AI_GATEWAY_ID}/anthropic/v1`;
+    // @ai-sdk/anthropic appends `/messages` to baseURL → .../anthropic/v1/messages.
+    // Two supported auth setups, so the Worker works regardless of how the
+    // gateway is configured:
+    //  • BYOK — the Anthropic key is stored in the gateway (Provider Keys) and
+    //    injected at runtime; the Worker sends only the cf-aig-authorization
+    //    token and an empty apiKey (the gateway overrides it).
+    //  • Worker-held — ANTHROPIC_API_KEY is set on the Worker and forwarded
+    //    through the gateway (which still logs usage centrally).
+    const aig = this.env.CF_AIG_TOKEN;
+    const anthropic = createAnthropic({
+      apiKey: this.env.ANTHROPIC_API_KEY ?? "",
+      baseURL: base,
+      headers: aig ? { "cf-aig-authorization": `Bearer ${aig}` } : undefined,
+    });
+    return anthropic(id);
   }
 
-  /** The model the editor writes with (voice-focused, no tools). */
+  /** The model the reporter researches with — from the desk's seed config
+   *  (`reporterModel`, else a single-model desk's `modelId`), falling back to the
+   *  global wrangler var. So each persona's model lives in its rookery config. */
+  get reporterModel(): string {
+    const c = this.seed()?.config;
+    return c?.reporterModel ?? c?.modelId ?? this.env.REPORTER_MODEL;
+  }
+
+  /** The model the editor writes with — seed `editorModel`, else `modelId`, else
+   *  the global var. Single-model desks (no editor phase) just reuse `modelId`. */
   get editorModel(): string {
-    return this.env.EDITOR_MODEL;
+    const c = this.seed()?.config;
+    return c?.editorModel ?? c?.modelId ?? this.env.EDITOR_MODEL;
   }
 
   /** The most-recent "on this day" facts (newest first) — fed to the prompt so
@@ -119,18 +162,22 @@ export class Desk extends Agent<Env, DeskState> {
   }
 
   /**
-   * Work today's shift: run the beat's tool loop and, if it files, the edition
-   * is already published + recorded by `runEdition`. Either way, update the
-   * cached lastEdition and report whether anything was filed.
+   * Work today's shift: dispatch to this desk's beat (looked up by seed id). The
+   * beat gathers, drafts, and — if it files — has already published + recorded
+   * the edition. Either way, update the cached lastEdition and report whether it
+   * filed. A desk with no registered beat simply stands down.
    *
-   * The reporter/editor runners are injectable for deterministic testing;
-   * production uses the default Workers AI runners.
+   * Dispatch is by seed id (not the DO name) so test instances with unique names
+   * but the canonical seed still route to the right beat.
    */
-  async tick(
-    reporterRun?: ReporterRun,
-    editorRun?: EditorRun,
-  ): Promise<{ filed: boolean; title?: string }> {
-    const edition: Edition | null = await runEdition(this, reporterRun, editorRun);
+  async tick(): Promise<{ filed: boolean; title?: string }> {
+    const beatId = this.seed()?.id;
+    const beat = beatId ? BEATS[beatId] : undefined;
+    if (!beat) {
+      console.warn(`[tick] no beat registered for "${beatId ?? this.name}"; standing down`);
+      return { filed: false };
+    }
+    const edition: Edition | null = await beat(this);
     this.setState({
       ...this.state,
       lastEdition: edition?.title ?? this.state.lastEdition ?? null,
@@ -180,7 +227,7 @@ export class Desk extends Agent<Env, DeskState> {
     };
     await this.publish(
       `authors/${this.name}/memories.yaml`,
-      serializeMemory(snap),
+      serializeMemory(snap, this.seed()?.config.name ?? this.name),
       `${this.name}: memory snapshot`,
     );
   }

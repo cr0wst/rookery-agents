@@ -14,7 +14,7 @@ const DIR = process.env.SEED_DIR;
 
 // Keep this list in sync with `vars.DESKS` in wrangler.jsonc — the script bundles a
 // seed for each id here, and the Worker's cron fan-out runs each id listed there.
-const DESKS = ["the-almanac"];
+const DESKS = ["the-almanac", "the-wire"];
 
 const raw = (path) => `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/${path}`;
 

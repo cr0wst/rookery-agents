@@ -20,7 +20,7 @@ export interface MemorySnapshot {
   notes: string;
 }
 
-export function serializeMemory(m: MemorySnapshot): string {
-  const header = "# The Almanac — working memory (snapshot from the Rookery agent).\n";
+export function serializeMemory(m: MemorySnapshot, title = "This desk"): string {
+  const header = `# ${title} — working memory (snapshot from the Rookery agent).\n`;
   return header + stringify(m, { lineWidth: 0 });
 }
