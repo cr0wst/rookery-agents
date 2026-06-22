@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rookery-newsroom",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-22",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": { "bindings": [{ "name": "Desk", "class_name": "Desk" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Desk"] }],
+  "ai": { "binding": "AI" },
+  "triggers": { "crons": ["0 10 * * *"] },
+  "vars": {
+    "DESKS": "the-almanac",
+    "ALMANAC_MODEL": "@cf/qwen/qwen3-30b-a3b-fp8",
+    "GITHUB_OWNER": "cr0wst",
+    "GITHUB_REPO": "rookery",
+    "GITHUB_BRANCH": "main"
+  }
+}

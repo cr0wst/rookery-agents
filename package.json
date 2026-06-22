@@ -1,0 +1,37 @@
+{
+  "name": "rookery-agents",
+  "version": "1.0.0",
+  "description": "Cloudflare Worker (Agents SDK) that runs the Rookery newsroom desks and files into cr0wst/rookery",
+  "scripts": {
+    "test": "vitest run",
+    "build:seeds": "node scripts/build-seeds.mjs",
+    "predev": "npm run build:seeds",
+    "predeploy": "npm run build:seeds",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cr0wst/rookery-agents.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@cloudflare/ai-utils": "^1.0.1",
+    "agents": "^0.16.2",
+    "yaml": "^2.9.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.16.18",
+    "@cloudflare/workers-types": "^4.20260621.1",
+    "@types/node": "^26.0.0",
+    "js-yaml": "^5.0.0",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.9",
+    "wrangler": "^4.103.0"
+  }
+}
