@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "rookery-newsroom",
+  "account_id": "267269e2398ec48f3480140f5387b541",
   "main": "src/index.ts",
   "compatibility_date": "2026-06-22",
   "compatibility_flags": ["nodejs_compat"],
@@ -10,7 +11,8 @@
   "triggers": { "crons": ["0 10 * * *"] },
   "vars": {
     "DESKS": "the-almanac",
-    "ALMANAC_MODEL": "@cf/qwen/qwen3-30b-a3b-fp8",
+    "REPORTER_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "EDITOR_MODEL": "@cf/qwen/qwen3-30b-a3b-fp8",
     "GITHUB_OWNER": "cr0wst",
     "GITHUB_REPO": "rookery",
     "GITHUB_BRANCH": "main"

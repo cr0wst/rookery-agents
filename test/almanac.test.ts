@@ -2,7 +2,12 @@ import { describe, it, expect } from "vitest";
 import { env, runInDurableObject } from "cloudflare:test";
 import { getAgentByName } from "agents";
 import type { Desk, Seed } from "../src/desk";
-import { runEdition, fetchUrlText, type ToolRunner, type Edition } from "../src/almanac";
+import {
+  runEdition,
+  fetchUrlText,
+  type ReporterRun,
+  type EditorRun,
+} from "../src/almanac";
 import seeds from "../src/seeds.generated.json";
 
 describe("fetch_url guard", () => {
@@ -36,61 +41,132 @@ function useAlmanacSeed(desk: Desk): void {
   desk.seed = () => almanacSeed;
 }
 
-/** A fake runner that calls `file_edition` with the given payload, exactly once. */
-function fileWith(edition: Edition): ToolRunner {
+// A URL we can pretend the reporter "fetched" — fetchUrlText would normally hit
+// the network, but the fake reporter runner below drives the real fetch_url tool
+// against a stubbed global fetch so the success-set is populated genuinely.
+const REAL_SOURCE = "https://en.wikipedia.org/wiki/June_22";
+
+/**
+ * A fake reporter that exercises the REAL fetch_url → submit_brief path: it first
+ * calls fetch_url (populating the fetched-successfully set), then submit_brief
+ * with that same url. `urlForBrief` lets a test cite an *unfetched* url to prove
+ * the validation rejects it.
+ */
+function reportWith(opts: {
+  fetchUrl: string; // url the reporter actually fetches
+  urlForBrief: string; // url it claims in the brief (may differ → REJECTED)
+  on_this_day?: string;
+  captureReply?: (reply: string) => void;
+}): ReporterRun {
   return async ({ tools }) => {
-    const file = tools.find((t) => t.name === "file_edition");
-    if (!file) throw new Error("no file_edition tool");
-    return file.function(edition as unknown as Record<string, unknown>);
+    const fetchTool = tools.find((t) => t.name === "fetch_url")!;
+    const submit = tools.find((t) => t.name === "submit_brief")!;
+    await fetchTool.function({ url: opts.fetchUrl });
+    const reply = await submit.function({
+      forecast: "high 71°F, low 63°F, 79% rain",
+      on_this_day: opts.on_this_day ?? "A genuinely odd thing happened today",
+      source_url: opts.urlForBrief,
+    });
+    opts.captureReply?.(reply);
+    return reply;
   };
 }
 
-/** A fake runner that never files — a slow day. */
-const standDown: ToolRunner = async () => "nothing fresh today";
+/** A fake reporter that never submits a brief — a slow day / unreachable sources. */
+const reporterStandsDown: ReporterRun = async () => "nothing solid today";
 
-const sample: Edition = {
+/** A fake editor returning a JSON draft string (optionally wrapped in prose/fences). */
+function editWith(
+  draft: { title: string; summary: string; body: string; slug: string },
+  wrap: "raw" | "fenced" | "prose" = "raw",
+): EditorRun {
+  return async () => {
+    const json = JSON.stringify(draft);
+    if (wrap === "fenced") return "```json\n" + json + "\n```";
+    if (wrap === "prose") return `Here is the edition:\n\n${json}\n\nHope that works!`;
+    return json;
+  };
+}
+
+/** A fake editor whose output can't be parsed into the expected JSON shape. */
+const editorGibberish: EditorRun = async () => "Sorry, I cannot write that today.";
+
+const draft = {
   title: "A Cool, Clear Friday",
   summary: "Layer up; clear skies and a frost note from 1959.",
-  body: "Good morning.\n\n**Sources**\n- [Open-Meteo](https://open-meteo.com/)\n",
-  on_this_day: "Some Fresh Historic Event",
-  quote: "Onward.",
+  body: "Good morning.\n\n**Sources**\n- [Open-Meteo](https://open-meteo.com)\n- [June 22](https://en.wikipedia.org/wiki/June_22)\n",
   slug: "cool-clear-friday",
-  tags: ["weather"],
 };
 
-describe("runEdition", () => {
-  it("files: publishes the post + snapshot and records the covered fact", async () => {
-    const stub = await freshDesk("file");
+// Stub global fetch so the real fetch_url tool "succeeds" for REAL_SOURCE without
+// hitting the network. Returns ok text for the allowed wikipedia host.
+function withStubbedFetch<T>(fn: () => Promise<T>): Promise<T> {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response("On this day in 1969, something odd happened.", { status: 200 })) as typeof fetch;
+  return fn().finally(() => {
+    globalThis.fetch = original;
+  });
+}
+
+describe("runEdition (two-phase Reporter→Editor)", () => {
+  it("happy path: reporter brief + editor draft → publishes, records, code-set tags", async () => {
+    const stub = await freshDesk("happy");
     const published: Array<{ path: string; md: string; message: string }> = [];
 
-    const result = await runInDurableObject(stub, async (desk: Desk) => {
-      useAlmanacSeed(desk);
-      // Capture publishes instead of hitting GitHub.
-      desk.publish = async (path, md, message) => {
-        published.push({ path, md, message });
-      };
-      const edition = await runEdition(desk, fileWith(sample));
-      const covered = await desk.hasCovered(sample.on_this_day);
-      return { edition, covered };
-    });
+    const result = await withStubbedFetch(() =>
+      runInDurableObject(stub, async (desk: Desk) => {
+        useAlmanacSeed(desk);
+        desk.publish = async (path, md, message) => {
+          published.push({ path, md, message });
+        };
+        const edition = await runEdition(
+          desk,
+          reportWith({ fetchUrl: REAL_SOURCE, urlForBrief: REAL_SOURCE }),
+          editWith(draft),
+        );
+        const covered = await desk.hasCovered("A genuinely odd thing happened today");
+        return { edition, covered };
+      }),
+    );
 
-    expect(result.edition?.title).toBe(sample.title);
+    expect(result.edition?.title).toBe(draft.title);
     expect(result.covered).toBe(true);
 
-    // Both the post and the memory snapshot were published.
     const post = published.find((p) => p.path.includes("/posts/"));
     const snap = published.find((p) => p.path.endsWith("memories.yaml"));
     expect(post).toBeTruthy();
     expect(snap).toBeTruthy();
-    // The post markdown carries house-rules frontmatter + the desk tag + body.
+    // Frontmatter + Sources + tags set in CODE (the-almanac present, the-wire absent).
     expect(post!.md).toContain('title: "A Cool, Clear Friday"');
-    expect(post!.md).toMatch(/tags: \["the-almanac", "weather"\]/);
     expect(post!.md).toContain("**Sources**");
-    expect(snap!.md).toContain(sample.on_this_day);
+    expect(post!.md).toMatch(/tags: \[/);
+    expect(post!.md).toContain('"the-almanac"');
+    expect(post!.md).toContain('"weather"');
+    expect(post!.md).toContain('"history"');
+    expect(post!.md).not.toContain("the-wire");
   });
 
-  it("slow day: never files → nothing published, nothing recorded", async () => {
-    const stub = await freshDesk("slow");
+  it("editor wrapping: JSON inside markdown fences / prose still parses", async () => {
+    for (const wrap of ["fenced", "prose"] as const) {
+      const stub = await freshDesk(`wrap-${wrap}`);
+      const edition = await withStubbedFetch(() =>
+        runInDurableObject(stub, async (desk: Desk) => {
+          useAlmanacSeed(desk);
+          desk.publish = async () => {};
+          return runEdition(
+            desk,
+            reportWith({ fetchUrl: REAL_SOURCE, urlForBrief: REAL_SOURCE }),
+            editWith(draft, wrap),
+          );
+        }),
+      );
+      expect(edition?.title).toBe(draft.title);
+    }
+  });
+
+  it("reporter stands down (no brief) → nothing recorded, filed:false", async () => {
+    const stub = await freshDesk("standdown");
     const published: unknown[] = [];
 
     const result = await runInDurableObject(stub, async (desk: Desk) => {
@@ -98,7 +174,7 @@ describe("runEdition", () => {
       desk.publish = async (...args) => {
         published.push(args);
       };
-      const edition = await runEdition(desk, standDown);
+      const edition = await runEdition(desk, reporterStandsDown, editWith(draft));
       const recent = await desk.recentCovered(20);
       return { edition, recent };
     });
@@ -108,52 +184,73 @@ describe("runEdition", () => {
     expect(published).toHaveLength(0);
   });
 
-  it("tick reports filed:false on a slow day and updates state", async () => {
+  it("submit_brief with an invented/unfetched url is REJECTED, no brief captured", async () => {
+    const stub = await freshDesk("invented");
+    const published: unknown[] = [];
+    let reply = "";
+
+    const result = await withStubbedFetch(() =>
+      runInDurableObject(stub, async (desk: Desk) => {
+        useAlmanacSeed(desk);
+        desk.publish = async (...args) => {
+          published.push(args);
+        };
+        // Fetches REAL_SOURCE but cites an invented example.com url.
+        const edition = await runEdition(
+          desk,
+          reportWith({
+            fetchUrl: REAL_SOURCE,
+            urlForBrief: "https://example.com/made-up",
+            captureReply: (r) => {
+              reply = r;
+            },
+          }),
+          editWith(draft),
+        );
+        const recent = await desk.recentCovered(20);
+        return { edition, recent };
+      }),
+    );
+
+    expect(reply).toMatch(/REJECTED/i);
+    expect(result.edition).toBeNull();
+    expect(result.recent).toHaveLength(0);
+    expect(published).toHaveLength(0);
+  });
+
+  it("editor returns unparseable text → runEdition returns null gracefully", async () => {
+    const stub = await freshDesk("badeditor");
+    const published: unknown[] = [];
+
+    const result = await withStubbedFetch(() =>
+      runInDurableObject(stub, async (desk: Desk) => {
+        useAlmanacSeed(desk);
+        desk.publish = async (...args) => {
+          published.push(args);
+        };
+        const edition = await runEdition(
+          desk,
+          reportWith({ fetchUrl: REAL_SOURCE, urlForBrief: REAL_SOURCE }),
+          editorGibberish,
+        );
+        const recent = await desk.recentCovered(20);
+        return { edition, recent };
+      }),
+    );
+
+    expect(result.edition).toBeNull();
+    // The reporter's brief never gets published/recorded if the editor fails.
+    expect(result.recent).toHaveLength(0);
+    expect(published).toHaveLength(0);
+  });
+
+  it("tick reports filed:false when the reporter stands down", async () => {
     const stub = await freshDesk("tick-slow");
     const filed = await runInDurableObject(stub, async (desk: Desk) => {
       useAlmanacSeed(desk);
       desk.publish = async () => {};
-      return desk.tick(standDown);
+      return desk.tick(reporterStandsDown, editWith(draft));
     });
     expect(filed.filed).toBe(false);
-  });
-
-  it("duplicate guard: re-filing a covered fact is REJECTED, not recorded twice", async () => {
-    const stub = await freshDesk("dupe");
-    const dupeFact = "Already Covered Yesterday";
-
-    const out = await runInDurableObject(stub, async (desk: Desk) => {
-      useAlmanacSeed(desk);
-      desk.publish = async () => {};
-
-      // Pre-seed the fact as already covered.
-      await desk.recordCovered({
-        date: "2026-06-21",
-        slug: "old",
-        on_this_day: dupeFact,
-        quote: "Q",
-      });
-      const before = await desk.recentCovered(50);
-
-      // Capture what the file_edition tool returns to the model.
-      let toolReply = "";
-      const runner: ToolRunner = async ({ tools }) => {
-        const file = tools.find((t) => t.name === "file_edition")!;
-        toolReply = await file.function({
-          ...sample,
-          on_this_day: dupeFact,
-        } as unknown as Record<string, unknown>);
-        return toolReply;
-      };
-
-      const edition = await runEdition(desk, runner);
-      const after = await desk.recentCovered(50);
-      return { toolReply, edition, beforeLen: before.length, afterLen: after.length };
-    });
-
-    expect(out.toolReply).toMatch(/REJECTED/i);
-    expect(out.edition).toBeNull();
-    // No duplicate row added (count unchanged).
-    expect(out.afterLen).toBe(out.beforeLen);
   });
 });

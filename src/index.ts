@@ -19,8 +19,14 @@ export default {
     ctx.waitUntil(
       Promise.all(
         desks.map(async (name) => {
-          const desk = await getAgentByName(ns, name);
-          await desk.tick();
+          try {
+            const desk = await getAgentByName(ns, name);
+            const r = await desk.tick();
+            console.log(`[${name}] ${r.filed ? `filed: ${r.title}` : "stood down (slow day)"}`);
+          } catch (e) {
+            // Isolate desks: one desk's failed shift must not abort the others.
+            console.error(`[${name}] shift failed: ${e instanceof Error ? e.message : String(e)}`);
+          }
         }),
       ),
     );

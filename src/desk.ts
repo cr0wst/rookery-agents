@@ -2,7 +2,7 @@ import { Agent } from "agents";
 import seeds from "./seeds.generated.json";
 import { MEMORY_DDL, coveredKey, serializeMemory, type MemorySnapshot } from "./memory";
 import { commitFile } from "./github";
-import { runEdition, type ToolRunner, type Edition } from "./almanac";
+import { runEdition, type ReporterRun, type EditorRun, type Edition } from "./almanac";
 
 /** Persisted, client-syncable agent state. The durable memory tables (covered,
  *  ideas, likes, dislikes) live in SQLite via `this.sql`; this small state blob
@@ -100,9 +100,14 @@ export class Desk extends Agent<Env, DeskState> {
     return this.env.AI;
   }
 
-  /** The model id this desk drafts with. */
-  get model(): string {
-    return this.env.ALMANAC_MODEL;
+  /** The model the reporter researches with (accuracy-focused, drives tools). */
+  get reporterModel(): string {
+    return this.env.REPORTER_MODEL;
+  }
+
+  /** The model the editor writes with (voice-focused, no tools). */
+  get editorModel(): string {
+    return this.env.EDITOR_MODEL;
   }
 
   /** The most-recent "on this day" facts (newest first) — fed to the prompt so
@@ -118,11 +123,14 @@ export class Desk extends Agent<Env, DeskState> {
    * is already published + recorded by `runEdition`. Either way, update the
    * cached lastEdition and report whether anything was filed.
    *
-   * `run` is injectable for deterministic testing; production uses the default
-   * Workers AI runner.
+   * The reporter/editor runners are injectable for deterministic testing;
+   * production uses the default Workers AI runners.
    */
-  async tick(run?: ToolRunner): Promise<{ filed: boolean; title?: string }> {
-    const edition: Edition | null = await runEdition(this, run);
+  async tick(
+    reporterRun?: ReporterRun,
+    editorRun?: EditorRun,
+  ): Promise<{ filed: boolean; title?: string }> {
+    const edition: Edition | null = await runEdition(this, reporterRun, editorRun);
     this.setState({
       ...this.state,
       lastEdition: edition?.title ?? this.state.lastEdition ?? null,

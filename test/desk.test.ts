@@ -11,7 +11,8 @@ describe("Desk", () => {
   it("seeds identity from the bundled seed", async () => {
     const desk = await getAgentByName(deskNs, "the-almanac");
     const id = await desk.getIdentity();
-    expect(id.name).toBe("The Almanac");
+    // config.name is the persona; the desk label lives in config.desk.
+    expect(id.name).toBe("Dewey Skylark");
     expect(id.beat).toContain("Sky and calendar");
     expect(id.location?.city).toContain("Westerville");
   });
