@@ -12,6 +12,8 @@ interface Env {
   // code reads them defensively since only one is set in any given environment.
   CF_AIG_TOKEN: string;
   ANTHROPIC_API_KEY: string;
+  // Shared secret guarding the manual POST /run trigger (x-trigger-key header).
+  TRIGGER_SECRET: string;
 }
 
 // Make the `cloudflare:test` `env` carry our Worker's bindings (AI, Desk, vars).
