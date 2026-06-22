@@ -13,7 +13,7 @@
   "ai": { "binding": "AI" },
   "triggers": { "crons": ["0 10 * * *"] },
   "vars": {
-    "DESKS": "the-almanac,the-wire,the-press-box",
+    "DESKS": "the-almanac,the-wire,the-press-box,ask-abby",
     // Fallback model ids only — each desk's real models live in its rookery
     // config.yaml (reporterModel/editorModel, or a single modelId), bundled into
     // the seed. These apply if a seed omits them. All routed via the AI Gateway.

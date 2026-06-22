@@ -160,6 +160,18 @@ export class Desk extends Agent<Env, DeskState> {
     return this.seed()?.config.location?.timezone ?? "America/New_York";
   }
 
+  /** Read a file from the content repo over raw GitHub (the repo is public).
+   *  Used by Ask Abby to read the question queue, and the basis for desks
+   *  "reading the paper." Returns null if the file is missing/unreachable. */
+  async readRepoFile(path: string): Promise<string | null> {
+    const url =
+      `https://raw.githubusercontent.com/${this.env.GITHUB_OWNER}` +
+      `/${this.env.GITHUB_REPO}/${this.env.GITHUB_BRANCH}/${path}`;
+    const r = await fetch(url, { headers: { "User-Agent": "rookery-newsroom" } });
+    if (!r.ok) return null;
+    return r.text();
+  }
+
   /** The most-recent "on this day" facts (newest first) — fed to the prompt so
    *  the desk avoids repeating itself. */
   async recentCovered(limit: number): Promise<string[]> {

@@ -2,6 +2,7 @@ import type { Desk } from "./desk";
 import { type Edition, runEdition } from "./almanac";
 import { runWireEdition } from "./wire";
 import { runSportsEdition } from "./sports";
+import { runAbbyEdition } from "./abby";
 
 /**
  * A beat is one desk's whole shift: gather material, draft, and (if it files)
@@ -16,4 +17,5 @@ export const BEATS: Record<string, Beat> = {
   "the-almanac": (agent) => runEdition(agent), // two-model: reporter → editor
   "the-wire": (agent) => runWireEdition(agent), // single-model HN digest
   "the-press-box": (agent) => runSportsEdition(agent), // single-model Columbus sports
+  "ask-abby": (agent) => runAbbyEdition(agent), // answers the question queue
 };
