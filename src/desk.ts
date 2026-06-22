@@ -153,6 +153,13 @@ export class Desk extends Agent<Env, DeskState> {
     return c?.editorModel ?? c?.modelId ?? this.env.EDITOR_MODEL;
   }
 
+  /** The desk's timezone — from its seed location, else Eastern (Steve's tz).
+   *  Posts are stamped in this zone so the displayed date matches the reader's
+   *  local day rather than UTC. */
+  get timezone(): string {
+    return this.seed()?.config.location?.timezone ?? "America/New_York";
+  }
+
   /** The most-recent "on this day" facts (newest first) — fed to the prompt so
    *  the desk avoids repeating itself. */
   async recentCovered(limit: number): Promise<string[]> {

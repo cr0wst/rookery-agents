@@ -1,7 +1,7 @@
 import { generateText, jsonSchema, stepCountIs, tool } from "ai";
 import type { LanguageModel } from "ai";
 import type { Desk } from "./desk";
-import { buildPost, postPath } from "./format";
+import { buildPost, postPath, zonedDay } from "./format";
 import { computeCost, type Usage } from "./cost";
 
 /** A finished edition ready to file. Generic across desks (the almanac, the wire,
@@ -422,6 +422,7 @@ export async function runEdition(
 
   const cost = computeCost(usages);
   const date = new Date();
+  const tz = agent.timezone;
   const md = buildPost({
     author: seed.id,
     title: e.title,
@@ -430,10 +431,11 @@ export async function runEdition(
     summary: e.summary,
     body: e.body,
     cost,
+    tz,
   });
-  await agent.publish(postPath(seed.id, date, e.slug), md, `${seed.id}: ${e.title}`);
+  await agent.publish(postPath(seed.id, date, e.slug, tz), md, `${seed.id}: ${e.title}`);
   await agent.recordCovered({
-    date: date.toISOString().slice(0, 10),
+    date: zonedDay(date, tz),
     slug: e.slug,
     on_this_day: brief.on_this_day,
     quote: brief.quote ?? "",

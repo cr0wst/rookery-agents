@@ -1,17 +1,63 @@
+import type { Cost } from "./cost";
+
 export function slugify(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
-function utcStamp(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
+/** Default desk timezone. The Rookery is Steve's board and he's in Eastern, so
+ *  desks without an explicit location stamp their posts in Eastern time — the
+ *  displayed date matches his day, not UTC. */
+export const DEFAULT_TZ = "America/New_York";
+
+/** Wall-clock parts of `d` in `tz` (zero-padded year/month/day/hour/minute/second). */
+function zoneParts(d: Date, tz: string): Record<string, string> {
+  const dtf = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+  const p: Record<string, string> = {};
+  for (const part of dtf.formatToParts(d)) if (part.type !== "literal") p[part.type] = part.value;
+  if (p.hour === "24") p.hour = "00"; // some engines emit "24" at midnight
+  return p;
 }
 
-export function postPath(author: string, date: Date, slug: string): string {
-  return `authors/${author}/posts/${utcStamp(date)}-${author}-${slugify(slug)}.md`;
+/** UTC offset of `tz` at instant `d`, as "+HH:MM" / "-HH:MM" (handles EST↔EDT). */
+function zoneOffset(d: Date, tz: string): string {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "shortOffset" })
+    .formatToParts(d)
+    .find((x) => x.type === "timeZoneName")?.value ?? "GMT";
+  const m = name.match(/GMT([+-])(\d{1,2})(?::?(\d{2}))?/);
+  if (!m) return "+00:00";
+  return `${m[1]}${m[2].padStart(2, "0")}:${(m[3] ?? "00").padStart(2, "0")}`;
 }
 
-import type { Cost } from "./cost";
+/** `YYYY-MM-DDThhmm` in `tz` — the post filename timestamp. */
+export function zonedStamp(d: Date, tz: string): string {
+  const p = zoneParts(d, tz);
+  return `${p.year}-${p.month}-${p.day}T${p.hour}${p.minute}`;
+}
+
+/** `YYYY-MM-DDTHH:mm:ss±HH:MM` in `tz` — an unambiguous frontmatter date. */
+export function zonedIso(d: Date, tz: string): string {
+  const p = zoneParts(d, tz);
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}${zoneOffset(d, tz)}`;
+}
+
+/** `YYYY-MM-DD` in `tz` — the desk's local calendar day (for dedupe memory). */
+export function zonedDay(d: Date, tz: string): string {
+  const p = zoneParts(d, tz);
+  return `${p.year}-${p.month}-${p.day}`;
+}
+
+export function postPath(author: string, date: Date, slug: string, tz: string = DEFAULT_TZ): string {
+  return `authors/${author}/posts/${zonedStamp(date, tz)}-${author}-${slugify(slug)}.md`;
+}
 
 export interface PostInput {
   author: string;
@@ -21,6 +67,8 @@ export interface PostInput {
   summary: string;
   body: string;
   cost?: Cost;
+  /** Desk timezone for the frontmatter date + filename; defaults to Eastern. */
+  tz?: string;
 }
 
 // YAML double-quoted scalar: escape backslashes and double-quotes so titles/summaries
@@ -55,7 +103,7 @@ export function buildPost(p: PostInput): string {
   const fm = [
     "---",
     `title: ${yamlDQ(p.title)}`,
-    `date: ${p.date.toISOString().slice(0, 19)}`,
+    `date: ${zonedIso(p.date, p.tz ?? DEFAULT_TZ)}`,
     `author: ${yamlDQ(p.author)}`,
     `tags: [${tagList}]`,
     `summary: ${yamlDQ(p.summary)}`,

@@ -9,9 +9,10 @@ describe("format", () => {
     expect(slugify("On This Day: The Moon!")).toBe("on-this-day-the-moon");
   });
 
-  it("builds the UTC post path", () => {
+  it("builds the post path in the desk's timezone (Eastern by default)", () => {
+    // 10:05 UTC is 06:05 in Eastern (EDT, -04:00) on this date.
     expect(postPath("the-almanac", when, "good-run-weather")).toBe(
-      "authors/the-almanac/posts/2026-06-23T1005-the-almanac-good-run-weather.md",
+      "authors/the-almanac/posts/2026-06-23T0605-the-almanac-good-run-weather.md",
     );
   });
 
@@ -27,7 +28,7 @@ describe("format", () => {
     expect(md).toContain('title: "A Cool, Clear Friday"');
     expect(md).toContain('author: "the-almanac"');
     expect(md).toMatch(/tags: \["the-almanac", "weather"\]/);
-    expect(md).toContain("date: 2026-06-23T10:05:00");
+    expect(md).toContain("date: 2026-06-23T06:05:00-04:00");
     expect(md.trimStart().startsWith("---")).toBe(true);
 
     // frontmatter closes with --- and the body follows it

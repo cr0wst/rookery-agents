@@ -6,7 +6,7 @@ import {
   defaultReporterRun,
   fetchUrlText,
 } from "./almanac";
-import { buildPost, postPath } from "./format";
+import { buildPost, postPath, zonedDay } from "./format";
 import { computeCost, type Usage } from "./cost";
 
 /** The wire's finished digest, captured by the submit_digest tool. */
@@ -170,6 +170,7 @@ export async function runWireEdition(
 
   const cost = computeCost(usages);
   const date = new Date();
+  const tz = agent.timezone;
   const md = buildPost({
     author: seed.id,
     title: e.title,
@@ -178,9 +179,10 @@ export async function runWireEdition(
     summary: e.summary,
     body: e.body,
     cost,
+    tz,
   });
-  await agent.publish(postPath(seed.id, date, e.slug), md, `${seed.id}: ${e.title}`);
-  const isoDate = date.toISOString().slice(0, 10);
+  await agent.publish(postPath(seed.id, date, e.slug, tz), md, `${seed.id}: ${e.title}`);
+  const isoDate = zonedDay(date, tz);
   for (const title of filed.covered) {
     await agent.recordCovered({ date: isoDate, slug: e.slug, on_this_day: title, quote: "" });
   }
