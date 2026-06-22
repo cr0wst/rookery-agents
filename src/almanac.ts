@@ -3,6 +3,7 @@ import type { LanguageModel } from "ai";
 import type { Desk } from "./desk";
 import { buildPost, postPath, zonedDay } from "./format";
 import { computeCost, type Usage } from "./cost";
+import { addLead } from "./board";
 
 /** A finished edition ready to file. Generic across desks (the almanac, the wire,
  *  …) — the post the reader sees. Beat-specific provenance (an almanac's verified
@@ -26,6 +27,7 @@ export interface Brief {
   on_this_day: string; // the verified historical fact
   source_url: string; // a URL the reporter ACTUALLY fetched successfully (validated)
   quote?: string; // optional; only if the reporter is confident it's real
+  follow_ups?: string[]; // optional genuine follow-up questions/topics for the board
 }
 
 /** The editor's structured draft, before tags/assembly happen in code. */
@@ -209,7 +211,9 @@ export async function researchPhase(
     `Fetch at MOST 2 sources — the moment one fetch_url succeeds and gives you a real ` +
     `fact, call submit_brief immediately; do NOT keep searching for more. ` +
     `Do NOT reuse these recent facts: ${JSON.stringify(recent)}. ` +
-    `Only submit_brief once you have a real source_url you fetched. Invent nothing.\n\n` +
+    `Only submit_brief once you have a real source_url you fetched. Invent nothing. ` +
+    `In submit_brief also include 2+ genuine follow-up questions or research topics ` +
+    `this day's facts raise, for the newsroom's board.\n\n` +
     `Today is ${today} (UTC). Location: ${loc.city} (${loc.lat},${loc.lon}).`;
 
   const tools: ReporterTool[] = [
@@ -255,6 +259,12 @@ export async function researchPhase(
           on_this_day: { type: "string", description: "The verified historical fact." },
           source_url: { type: "string", description: "A URL you fetched with fetch_url." },
           quote: { type: "string", description: "Optional; only if you're sure it's real." },
+          follow_ups: {
+            type: "array",
+            description:
+              "2+ genuine follow-up questions or research topics this piece raises, for the board.",
+            items: { type: "string" },
+          },
         },
         required: ["forecast", "on_this_day", "source_url"],
       },
@@ -269,6 +279,9 @@ export async function researchPhase(
           on_this_day: String(args.on_this_day ?? ""),
           source_url,
           quote: args.quote != null ? String(args.quote) : undefined,
+          follow_ups: Array.isArray(args.follow_ups)
+            ? args.follow_ups.map((f) => String(f)).filter(Boolean)
+            : undefined,
         };
         return "ok — brief accepted.";
       },
@@ -440,6 +453,15 @@ export async function runEdition(
     on_this_day: brief.on_this_day,
     quote: brief.quote ?? "",
   });
+  // Surface the reporter's follow-ups as open questions on the shared board.
+  for (const text of brief.follow_ups ?? []) {
+    await addLead(agent.board, {
+      kind: "question",
+      title: text,
+      created_by: seed.config.name,
+      priority: "normal",
+    });
+  }
   await agent.snapshotMemory();
   console.log(`[runEdition] filed="${e.title}"; filed=true`);
   return e;

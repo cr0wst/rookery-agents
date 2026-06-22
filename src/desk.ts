@@ -6,6 +6,7 @@ import { MEMORY_DDL, coveredKey, serializeMemory, type MemorySnapshot } from "./
 import { commitFile } from "./github";
 import type { Edition } from "./almanac";
 import { BEATS } from "./beats";
+import { grazeOnce } from "./graze";
 
 /** Persisted, client-syncable agent state. The durable memory tables (covered,
  *  ideas, likes, dislikes) live in SQLite via `this.sql`; this small state blob
@@ -112,6 +113,13 @@ export class Desk extends Agent<Env, DeskState> {
     return this.env.AI;
   }
 
+  /** The shared Research Board (D1). Every desk reaches the SAME database here,
+   *  so leads/questions/follow-ups are cross-desk: one desk surfaces a follow-up
+   *  and another (or Ask Abby) can graze it later. */
+  get board(): D1Database {
+    return this.env.BOARD;
+  }
+
   /**
    * Build an Anthropic language model for the given model id, routed through the
    * Cloudflare AI Gateway so every call's token usage is logged in one place.
@@ -197,6 +205,21 @@ export class Desk extends Agent<Env, DeskState> {
       return { filed: false };
     }
     const edition: Edition | null = await beat(this);
+    this.setState({
+      ...this.state,
+      lastEdition: edition?.title ?? this.state.lastEdition ?? null,
+    });
+    return { filed: !!edition, title: edition?.title };
+  }
+
+  /**
+   * Graze the shared board for one off-shift round: find the top open lead this
+   * desk is suited to, write it in the desk's voice, file it. Returns whether it
+   * filed. Mirrors `tick()` but for grazing crons. A desk with no suitable open
+   * lead stands down.
+   */
+  async graze(): Promise<{ filed: boolean; title?: string }> {
+    const edition: Edition | null = await grazeOnce(this);
     this.setState({
       ...this.state,
       lastEdition: edition?.title ?? this.state.lastEdition ?? null,

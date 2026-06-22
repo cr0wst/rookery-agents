@@ -11,7 +11,15 @@
   // Anthropic via the AI Gateway), kept bound so open models (e.g. image gen)
   // stay available through workers-ai-provider on the same gateway later.
   "ai": { "binding": "AI" },
-  "triggers": { "crons": ["0 10 * * *"] },
+  // The Research Board: shared, searchable, tag-organized knowledge/lead store.
+  "d1_databases": [
+    { "binding": "BOARD", "database_name": "rookery-board", "database_id": "c5602bfc-a966-489b-ad24-5e2e436c7329" }
+  ],
+  // 10:00 UTC = the morning beat shift (each desk's normal beat). The other
+  // rounds are grazing passes: idle desks pick up the top open board lead they're
+  // suited to. Frequent grazing approximates immediate processing of urgent
+  // leads (a Cloudflare Queue would be the true-immediate future step).
+  "triggers": { "crons": ["0 10 * * *", "0 14 * * *", "0 18 * * *", "0 22 * * *"] },
   "vars": {
     "DESKS": "the-almanac,the-wire,the-press-box,ask-abby",
     // Fallback model ids only — each desk's real models live in its rookery

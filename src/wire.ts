@@ -8,6 +8,7 @@ import {
 } from "./almanac";
 import { buildPost, postPath, zonedDay } from "./format";
 import { computeCost, type Usage } from "./cost";
+import { addLead } from "./board";
 
 /** The wire's finished digest, captured by the submit_digest tool. */
 interface Digest {
@@ -16,6 +17,7 @@ interface Digest {
   body: string;
   slug: string;
   covered: string[]; // story titles digested today (for memory dedup)
+  follow_ups?: string[]; // genuine follow-up questions/topics for the board
 }
 
 const HN_TOP = "https://hacker-news.firebaseio.com/v0/topstories.json";
@@ -119,6 +121,12 @@ export async function runWireEdition(
             description: "Titles of the stories you covered today.",
             items: { type: "string" },
           },
+          follow_ups: {
+            type: "array",
+            description:
+              "2+ genuine follow-up questions or research topics this digest raises, for the board.",
+            items: { type: "string" },
+          },
         },
         required: ["title", "summary", "body", "slug", "covered"],
       },
@@ -131,6 +139,9 @@ export async function runWireEdition(
           body: String(args.body ?? ""),
           slug: String(args.slug ?? ""),
           covered,
+          follow_ups: Array.isArray(args.follow_ups)
+            ? args.follow_ups.map((f) => String(f)).filter(Boolean)
+            : undefined,
         };
         return "ok — digest filed.";
       },
@@ -142,6 +153,8 @@ export async function runWireEdition(
     `Today is ${today} (UTC). Do NOT repeat any story you've already covered ` +
     `(recent titles): ${JSON.stringify(recent)}. Pull the top stories, pick the ` +
     `3–6 that genuinely matter, read deeper where it helps, then submit_digest. ` +
+    `In submit_digest include 2+ genuine follow-up questions or research topics the ` +
+    `day's stories raise, for the newsroom's board. ` +
     `Slow day? File a short one — but only submit_digest if there's something ` +
     `worth a reader's time.`;
 
@@ -185,6 +198,17 @@ export async function runWireEdition(
   const isoDate = zonedDay(date, tz);
   for (const title of filed.covered) {
     await agent.recordCovered({ date: isoDate, slug: e.slug, on_this_day: title, quote: "" });
+  }
+  // Surface follow-ups as open questions on the shared board, tagged so the
+  // right desk can graze them.
+  for (const text of filed.follow_ups ?? []) {
+    await addLead(agent.board, {
+      kind: "question",
+      title: text,
+      tags: ["tech", "software"],
+      created_by: seed.config.name,
+      priority: "normal",
+    });
   }
   await agent.snapshotMemory();
   console.log(`[runWireEdition] filed="${e.title}"; filed=true`);
