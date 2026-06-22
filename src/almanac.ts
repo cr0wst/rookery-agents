@@ -155,8 +155,9 @@ export const defaultReporterRun: ReporterRun = async (args) => {
       }),
     ]),
   );
-  // `.usage` here is cumulative across the multi-step tool loop.
-  const res = await generateText({ model, system, prompt, tools: sdkTools, stopWhen: stepCountIs(8) });
+  // `.usage` here is cumulative across the multi-step tool loop. The step cap
+  // bounds a slow day; generous enough to gather + submit without over-exploring.
+  const res = await generateText({ model, system, prompt, tools: sdkTools, stopWhen: stepCountIs(14) });
   args.onUsage?.({ inputTokens: res.usage.inputTokens ?? 0, outputTokens: res.usage.outputTokens ?? 0 });
 };
 
@@ -204,6 +205,9 @@ export async function researchPhase(
     `desk's location via fetch_forecast; (2) ONE genuinely interesting, REAL ` +
     `"on this day" fact for today's date — fetch a real source with fetch_url and ` +
     `cite the exact URL you read; prefer the odd/surprising over the obvious. ` +
+    `Prefer en.wikipedia.org/wiki/<Month>_<Day> (e.g. en.wikipedia.org/wiki/June_22). ` +
+    `Fetch at MOST 2 sources — the moment one fetch_url succeeds and gives you a real ` +
+    `fact, call submit_brief immediately; do NOT keep searching for more. ` +
     `Do NOT reuse these recent facts: ${JSON.stringify(recent)}. ` +
     `Only submit_brief once you have a real source_url you fetched. Invent nothing.\n\n` +
     `Today is ${today} (UTC). Location: ${loc.city} (${loc.lat},${loc.lon}).`;
@@ -230,11 +234,12 @@ export async function researchPhase(
       },
       function: async (args) => {
         const url = String(args.url);
-        console.log(`[tool] fetch_url ${url}`);
         const text = await fetchUrlText(url);
         // Record only successful fetches; ERROR/SSRF rejections must not count
         // as a citable source.
-        if (!text.startsWith("ERROR fetching ")) fetched.add(url);
+        const ok = !text.startsWith("ERROR fetching ");
+        if (ok) fetched.add(url);
+        console.log(`[tool] fetch_url ${url} -> ${ok ? `${text.length} chars` : text.slice(0, 80)}`);
         return text;
       },
     },
