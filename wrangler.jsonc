@@ -7,6 +7,12 @@
   "compatibility_flags": ["nodejs_compat"],
   "durable_objects": { "bindings": [{ "name": "Desk", "class_name": "Desk" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Desk"] }],
+  // Bundle the seed files as Text modules, so `import x from "./seeds/…md"` (or
+  // `…yaml`) yields the file's contents as a string. Lets the producer's prompts +
+  // per-desk config live in this repo and be inlined at build time — no separate
+  // seed-generation step.
+  // `fallthrough` keeps workerd's default Text rule (.txt/.html/.sql) active too.
+  "rules": [{ "type": "Text", "globs": ["**/*.md", "**/*.yaml", "**/*.yml"], "fallthrough": true }],
   // Workers AI binding — no longer used by the text pipeline (that runs on
   // Anthropic via the AI Gateway), kept bound so open models (e.g. image gen)
   // stay available through workers-ai-provider on the same gateway later.

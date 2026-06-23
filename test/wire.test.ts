@@ -4,7 +4,7 @@ import { getAgentByName } from "agents";
 import type { Desk, Seed } from "../src/desk";
 import { runWireEdition } from "../src/wire";
 import type { ReporterRun } from "../src/almanac";
-import seeds from "../src/seeds.generated.json";
+import { SEEDS as seeds } from "../src/seeds";
 
 const deskNs = env.Desk as unknown as DurableObjectNamespace<Desk>;
 const wireSeed = (seeds as Record<string, Seed>)["the-wire"];

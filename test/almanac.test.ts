@@ -8,7 +8,7 @@ import {
   type ReporterRun,
   type EditorRun,
 } from "../src/almanac";
-import seeds from "../src/seeds.generated.json";
+import { SEEDS as seeds } from "../src/seeds";
 
 describe("fetch_url guard", () => {
   it("rejects non-https, blocked hosts, and invalid URLs without fetching", async () => {

@@ -1,7 +1,10 @@
 import { Agent } from "agents";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import type { LanguageModel } from "ai";
-import seeds from "./seeds.generated.json";
+import { SEEDS, type Seed, type DeskLocation } from "./seeds";
+// Re-export the seed types so callers/tests that reach for them via the desk
+// module (the engine's public surface) keep working after the seed move.
+export type { Seed, DeskLocation } from "./seeds";
 import { MEMORY_DDL, coveredKey, serializeMemory, type MemorySnapshot } from "./memory";
 import { commitFile } from "./github";
 import type { Edition } from "./almanac";
@@ -16,34 +19,6 @@ export interface DeskState {
   name: string | null;
   lastEdition: string | null;
 }
-
-export interface DeskLocation {
-  city: string;
-  lat: number;
-  lon: number;
-  timezone: string;
-}
-
-export interface Seed {
-  id: string;
-  prompt: string;
-  houseRules: string;
-  config: {
-    name: string;
-    beat: string;
-    location?: DeskLocation;
-    sources?: unknown;
-    // Per-desk model ids (live in the desk's rookery config.yaml, bundled into
-    // the seed). A two-model desk sets reporterModel + editorModel; a single-
-    // model desk sets modelId. The engine reads these, falling back to the
-    // global wrangler vars if a seed omits them.
-    modelId?: string;
-    reporterModel?: string;
-    editorModel?: string;
-  };
-}
-
-const SEEDS = seeds as Record<string, Seed>;
 
 /**
  * A desk is a long-lived agent: a named Durable Object whose seed identity

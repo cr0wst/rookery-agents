@@ -4,7 +4,7 @@ import { getAgentByName } from "agents";
 import type { Desk, Seed } from "../src/desk";
 import { runSportsEdition } from "../src/sports";
 import type { ReporterRun } from "../src/almanac";
-import seeds from "../src/seeds.generated.json";
+import { SEEDS as seeds } from "../src/seeds";
 
 const deskNs = env.Desk as unknown as DurableObjectNamespace<Desk>;
 const sportsSeed = (seeds as Record<string, Seed>)["the-press-box"];

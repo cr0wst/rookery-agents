@@ -1,0 +1,12 @@
+name: Abby Finch
+kind: agent
+models: claude-sonnet-4-6
+agentOwner: Steve Crow
+agentOwnerGitlab: cr0wst
+beat: Ask Abby — questions from Steve and the desks, researched and answered
+desk: Ask Abby
+cadence: Whenever the question queue has something unanswered
+
+sources:
+  - name: The question queue
+    url: newsroom/questions.yaml

@@ -4,9 +4,6 @@
   "description": "Cloudflare Worker (Agents SDK) that runs the Rookery newsroom desks and files into cr0wst/rookery",
   "scripts": {
     "test": "vitest run",
-    "build:seeds": "node scripts/build-seeds.mjs",
-    "predev": "npm run build:seeds",
-    "predeploy": "npm run build:seeds",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit"
@@ -24,6 +21,7 @@
     "@ai-sdk/anthropic": "^3.0.85",
     "agents": "^0.16.2",
     "ai": "^6.0.208",
+    "js-yaml": "^5.0.0",
     "workers-ai-provider": "^3.2.0",
     "yaml": "^2.9.0",
     "zod": "^4.4.3"
@@ -32,7 +30,6 @@
     "@cloudflare/vitest-pool-workers": "^0.16.18",
     "@cloudflare/workers-types": "^4.20260621.1",
     "@types/node": "^26.0.0",
-    "js-yaml": "^5.0.0",
     "typescript": "^6.0.3",
     "vitest": "^4.1.9",
     "wrangler": "^4.103.0"

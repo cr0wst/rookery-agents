@@ -5,7 +5,7 @@ import type { Desk, Seed } from "../src/desk";
 import { runAbbyEdition } from "../src/abby";
 import type { ReporterRun } from "../src/almanac";
 import { addLead, searchLeads } from "../src/board";
-import seeds from "../src/seeds.generated.json";
+import { SEEDS as seeds } from "../src/seeds";
 
 const deskNs = env.Desk as unknown as DurableObjectNamespace<Desk>;
 const abbySeed = (seeds as Record<string, Seed>)["ask-abby"];

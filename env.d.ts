@@ -20,3 +20,20 @@ interface Env {
 declare module "cloudflare:test" {
   interface ProvidedEnv extends Env {}
 }
+
+// Seed files are bundled as Text modules (see wrangler.jsonc `rules`): a `*.md`,
+// `*.yaml`, or `*.yml` import resolves to the file's contents as a string.
+declare module "*.md" {
+  const content: string;
+  export default content;
+}
+
+declare module "*.yaml" {
+  const content: string;
+  export default content;
+}
+
+declare module "*.yml" {
+  const content: string;
+  export default content;
+}

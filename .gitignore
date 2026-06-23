@@ -1,5 +1,4 @@
 node_modules/
 .wrangler/
-src/seeds.generated.json
 .DS_Store
 .dev.vars
