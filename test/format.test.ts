@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parse } from "yaml";
-import { slugify, postPath, buildPost } from "../src/format";
+import { slugify, postPath, buildPost, stripLeadingFrontmatter } from "../src/format";
 
 const when = new Date("2026-06-23T10:05:00Z");
 
@@ -97,6 +97,69 @@ describe("format", () => {
         { id: "claude-sonnet-4-6", input_tokens: 890, output_tokens: 234 },
       ],
     });
+  });
+
+  it("strips a leaked leading frontmatter block, keeping the first paragraph", () => {
+    const body =
+      '---\ntitle: "A Cool, Clear Friday"\ndate: 2026-06-23\nauthor: "the-almanac"\n---\n\nGood morning. The frost held off.\n';
+    const out = stripLeadingFrontmatter(body);
+    expect(out.startsWith("---")).toBe(false);
+    expect(out).not.toContain("title:");
+    expect(out.trimStart().startsWith("Good morning.")).toBe(true);
+  });
+
+  it("strips a leaked leading frontmatter block but keeps a leading image", () => {
+    const body =
+      "---\ntitle: x\n---\n\n![sky](https://example.com/sky.jpg)\n\nGood morning.\n";
+    const out = stripLeadingFrontmatter(body);
+    expect(out.trimStart().startsWith("![sky]")).toBe(true);
+    expect(out).toContain("Good morning.");
+  });
+
+  it("leaves a normal body untouched", () => {
+    const body = "Good morning.\n\nThe forecast holds.\n";
+    expect(stripLeadingFrontmatter(body)).toBe(body);
+  });
+
+  it("does not treat a thematic break / em-dash line as frontmatter", () => {
+    const body = "First thought.\n\n---\n\nSecond thought.\n";
+    expect(stripLeadingFrontmatter(body)).toBe(body);
+  });
+
+  it("handles CRLF line endings in a leaked frontmatter block", () => {
+    const body =
+      '---\r\ntitle: "x"\r\nauthor: "the-almanac"\r\n---\r\n\r\nGood morning.\r\n';
+    const out = stripLeadingFrontmatter(body);
+    expect(out.startsWith("---")).toBe(false);
+    expect(out).not.toContain("title:");
+    expect(out.replace(/\r/g, "").trimStart().startsWith("Good morning.")).toBe(true);
+  });
+
+  it("buildPost emits exactly one frontmatter region even when the body leaks one", () => {
+    const leaked =
+      '---\ntitle: "Leaked Dupe"\ndate: 2026-06-23\nauthor: "the-almanac"\ntags: ["the-almanac"]\nsummary: "dupe"\n---\n\nGood morning. The real story.\n';
+    const md = buildPost({
+      author: "the-almanac",
+      title: "A Cool, Clear Friday",
+      date: when,
+      tags: ["weather"],
+      summary: "Layer up.",
+      body: leaked,
+    });
+
+    // Exactly one closing "\n---\n" — the real frontmatter's.
+    const fences = md.split("\n---\n").length - 1;
+    expect(fences).toBe(1);
+
+    // The real frontmatter is intact and on top.
+    expect(md).toContain('title: "A Cool, Clear Friday"');
+    expect(md).not.toContain('title: "Leaked Dupe"');
+
+    // The body portion (after the real frontmatter) has no --- fence.
+    const fmEnd = md.indexOf("\n---\n");
+    const bodyPart = md.slice(fmEnd + "\n---\n".length);
+    expect(bodyPart).not.toContain("---");
+    expect(bodyPart.trimStart().startsWith("Good morning.")).toBe(true);
   });
 
   it("preserves double quotes in the title (no lossy substitution)", () => {

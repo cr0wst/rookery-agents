@@ -114,7 +114,14 @@ export async function runWireEdition(
         properties: {
           title: { type: "string", description: "A characterful headline (not 'The Wire: <date>')." },
           summary: { type: "string", description: "One sentence the front page can show." },
-          body: { type: "string", description: "The digest in markdown, ending with a **Sources** list." },
+          body: {
+            type: "string",
+            description:
+              "The digest in markdown, ending with a **Sources** list. Markdown ONLY: " +
+              "do NOT include a YAML frontmatter block (no '---' fences), do NOT repeat the " +
+              "title as an H1, and do NOT include title/date/author/tags/summary lines — " +
+              "those go in the separate fields.",
+          },
           slug: { type: "string", description: "Lowercase words; do not start with 'the-wire'." },
           covered: {
             type: "array",

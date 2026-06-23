@@ -193,7 +193,14 @@ export async function runSportsEdition(
         properties: {
           title: { type: "string", description: "A characterful headline (not 'The Press Box: <date>')." },
           summary: { type: "string", description: "One sentence the front page can show." },
-          body: { type: "string", description: "Newspaper-sized markdown; include a scores table + Sources." },
+          body: {
+            type: "string",
+            description:
+              "Newspaper-sized markdown; include a scores table + Sources. Markdown ONLY: " +
+              "do NOT include a YAML frontmatter block (no '---' fences), do NOT repeat the " +
+              "title as an H1, and do NOT include title/date/author/tags/summary lines — " +
+              "those go in the separate fields.",
+          },
           slug: { type: "string", description: "Lowercase words; do not start with 'the-press-box'." },
           covered: {
             type: "array",

@@ -351,7 +351,10 @@ export async function editPhase(
     `source_url for the history. Respond with ONLY a JSON object: ` +
     `{"title":..., "summary":..., "body":..., "slug":...} — a characterful title ` +
     `(not "The Almanac: <date>"), slug lowercase words not starting with ` +
-    `"the-almanac".`;
+    `"the-almanac". The "body" field must be the article body in Markdown ONLY: ` +
+    `do NOT include a YAML frontmatter block (no "---" fences), do NOT repeat the ` +
+    `title as an H1, and do NOT include title/date/author/tags/summary lines — ` +
+    `those live in the separate fields.`;
 
   const raw = await run({
     model: agent.model(agent.editorModel),

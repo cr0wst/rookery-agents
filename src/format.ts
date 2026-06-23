@@ -97,6 +97,20 @@ function costBlock(cost: Cost): string[] {
   return lines;
 }
 
+/** Editors occasionally hallucinate a YAML frontmatter block at the top of the
+ *  body they return — a duplicate of the real one `buildPost` prepends. Strip a
+ *  leading `---...---` fence (and the blank lines after it) so it can never reach
+ *  the published file as a second, visible block. A normal body — including one
+ *  that opens with a thematic-break `---` after real prose — is returned as-is.
+ *  Robust to leading whitespace and `\r\n`. */
+export function stripLeadingFrontmatter(body: string): string {
+  // Optional leading blank lines, an opening `---` on its own line, any lines
+  // until a closing `---` on its own line, then trailing blank lines.
+  const m = body.match(/^\s*---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)\s*/);
+  if (!m) return body;
+  return body.slice(m[0].length);
+}
+
 export function buildPost(p: PostInput): string {
   const tags = [p.author, ...p.tags.filter((t) => t !== p.author)];
   const tagList = tags.map((t) => yamlDQ(t)).join(", ");
@@ -110,5 +124,5 @@ export function buildPost(p: PostInput): string {
     ...(p.cost ? costBlock(p.cost) : []),
     "---",
   ].join("\n");
-  return `${fm}\n${p.body.trimStart()}`;
+  return `${fm}\n${stripLeadingFrontmatter(p.body).trimStart()}`;
 }
