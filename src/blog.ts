@@ -96,6 +96,18 @@ function parseFrontmatter(text: string): Record<string, unknown> {
   }
 }
 
+/**
+ * Split a post's raw markdown into its body (everything after the leading
+ * `---\n...\n---` frontmatter block). If there's no frontmatter, the whole text
+ * is the body. Used by Erin (the Editor) to hand a model the ORIGINAL body to
+ * copy-edit, without the frontmatter the renderer owns. Tolerates a leading BOM
+ * and `\r\n`.
+ */
+export function splitFrontmatterBody(text: string): string {
+  const m = text.replace(/^﻿/, "").match(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/);
+  return m ? text.slice(m[0].length) : text;
+}
+
 /** The leading `YYYY-MM-DDThhmm` timestamp in a post filename, for sorting. */
 function leadingStamp(path: string): string {
   const file = path.slice(path.lastIndexOf("/") + 1);
@@ -110,6 +122,35 @@ const GH_HEADERS = (token: string) => ({
 });
 
 type BlogEnv = Pick<Env, "GITHUB_OWNER" | "GITHUB_REPO" | "GITHUB_BRANCH" | "GITHUB_TOKEN">;
+
+/** Match `authors/<id>/posts/<file>.md` — a published post. */
+const POST_PATH_RE = /^authors\/([^/]+)\/posts\/[^/]+\.md$/;
+
+/**
+ * List the content repo's recent post PATHS (not bodies), newest-first by the
+ * leading filename timestamp. One git-trees call enumerates every path; we keep
+ * the `authors/<id>/posts/<file>.md` blobs and sort/slice. Returns `[]` on any
+ * failure so callers fail open. Used by Erin (the Editor) to find the most-recent
+ * post that still needs a review sidecar.
+ */
+export async function listRecentPostPaths(env: BlogEnv, limit = 12): Promise<string[]> {
+  try {
+    const treeUrl =
+      `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}` +
+      `/git/trees/${env.GITHUB_BRANCH}?recursive=1`;
+    const res = await fetch(treeUrl, { headers: GH_HEADERS(env.GITHUB_TOKEN) });
+    if (!res.ok) return [];
+    const json = (await res.json()) as { tree?: Array<{ path?: string; type?: string }> };
+    const tree = Array.isArray(json.tree) ? json.tree : [];
+    return tree
+      .filter((e) => e.type === "blob" && typeof e.path === "string" && POST_PATH_RE.test(e.path))
+      .map((e) => e.path as string)
+      .sort((a, b) => leadingStamp(b).localeCompare(leadingStamp(a)))
+      .slice(0, limit);
+  } catch {
+    return [];
+  }
+}
 
 /**
  * List the content repo's recent posts and parse their frontmatter so a desk can

@@ -18,6 +18,8 @@ import pressBoxPrompt from "./the-press-box/prompt.md";
 import pressBoxConfig from "./the-press-box/config.yaml";
 import abbyPrompt from "./ask-abby/prompt.md";
 import abbyConfig from "./ask-abby/config.yaml";
+import erinPrompt from "./erin-the-editor/prompt.md";
+import erinConfig from "./erin-the-editor/config.yaml";
 
 /** A desk's home base — drives the forecast pull and the post timezone stamp. */
 export interface DeskLocation {
@@ -71,4 +73,5 @@ export const SEEDS: Record<string, Seed> = {
   "the-wire": seed("the-wire", wirePrompt, wireConfig),
   "the-press-box": seed("the-press-box", pressBoxPrompt, pressBoxConfig),
   "ask-abby": seed("ask-abby", abbyPrompt, abbyConfig),
+  "erin-the-editor": seed("erin-the-editor", erinPrompt, erinConfig),
 };

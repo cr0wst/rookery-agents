@@ -7,7 +7,7 @@ import { SEEDS, type Seed, type DeskLocation } from "./seeds";
 export type { Seed, DeskLocation } from "./seeds";
 import { MEMORY_DDL, coveredKey, serializeMemory, type MemorySnapshot } from "./memory";
 import { commitFile } from "./github";
-import { buildBlogContext, fetchRecentPosts } from "./blog";
+import { buildBlogContext, fetchRecentPosts, listRecentPostPaths as fetchRecentPostPaths } from "./blog";
 import type { Edition } from "./almanac";
 import { BEATS } from "./beats";
 import { grazeOnce } from "./graze";
@@ -166,6 +166,13 @@ export class Desk extends Agent<Env, DeskState> {
   async blogContext(limit = 12): Promise<string> {
     const posts = await fetchRecentPosts(this.env, limit);
     return buildBlogContext(posts);
+  }
+
+  /** Recent published post PATHS (newest-first), for Erin (the Editor) to find
+   *  the most-recent post still needing a review sidecar. Overridable so beat
+   *  tests can supply fixed paths without hitting GitHub (mirrors `blogContext`). */
+  async recentPostPaths(limit = 12): Promise<string[]> {
+    return fetchRecentPostPaths(this.env, limit);
   }
 
   /** The most-recent "on this day" facts (newest first) — fed to the prompt so

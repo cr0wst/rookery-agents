@@ -27,7 +27,9 @@
   // leads (a Cloudflare Queue would be the true-immediate future step).
   "triggers": { "crons": ["0 10 * * *", "0 14 * * *", "0 18 * * *", "0 22 * * *"] },
   "vars": {
-    "DESKS": "the-almanac,the-wire,the-press-box,ask-abby",
+    // Erin (the Editor) is listed LAST so her review runs after the desks have
+    // filed earlier in the fan-out — she edits what they just published.
+    "DESKS": "the-almanac,the-wire,the-press-box,ask-abby,erin-the-editor",
     // Fallback model ids only — each desk's real models live in its rookery
     // config.yaml (reporterModel/editorModel, or a single modelId), bundled into
     // the seed. These apply if a seed omits them. All routed via the AI Gateway.
