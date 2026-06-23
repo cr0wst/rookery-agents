@@ -300,6 +300,16 @@ export async function researchPhase(
   return brief;
 }
 
+/**
+ * Fence a blog context block for splicing into a system prompt, under a clear
+ * heading and BEFORE the "now write" instruction. Empty context → "" (fail-open:
+ * inject nothing). Shared by every beat so the seam reads the same everywhere.
+ */
+export function blogBlock(context: string): string {
+  if (!context) return "";
+  return `What the Rookery's been saying lately (weigh it):\n${context}\n\n---\n\n`;
+}
+
 /** Extract the first balanced `{...}` JSON object from possibly-wrapped text. */
 function extractJsonObject(text: string): string | null {
   const start = text.indexOf("{");
@@ -337,8 +347,11 @@ export async function editPhase(
   const seed = agent.seed();
   if (!seed) throw new Error(`No seed for desk "${agent.name}"`);
 
+  const blog = await agent.blogContext();
+
   const system =
     `${seed.houseRules}\n\n---\n\n${seed.prompt}\n\n---\n\n` +
+    blogBlock(blog) +
     `VERIFIED BRIEF (the reporter gathered and checked these — they are the only ` +
     `facts you may use):\n` +
     `- Forecast: ${brief.forecast}\n` +

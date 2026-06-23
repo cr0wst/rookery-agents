@@ -87,6 +87,48 @@ describe("runWireEdition (single-model HN digest)", () => {
     expect(published.some((p) => p.path.endsWith("memories.yaml"))).toBe(true);
   });
 
+  it("splices the blog context (when provided) into the reporter's system prompt", async () => {
+    const stub = await freshDesk("blogctx");
+    let captured = "";
+    const captureSystem: ReporterRun = async ({ system, tools }) => {
+      captured = system;
+      return tools.find((t) => t.name === "submit_digest")!.function(digest);
+    };
+
+    await withStubbedFetch(() =>
+      runInDurableObject(stub, async (desk: Desk) => {
+        useWireSeed(desk);
+        desk.publish = async () => {};
+        // Override the read-the-blog seam (mirrors publish/seed overrides).
+        desk.blogContext = async () => 'Weigh it: Steve > PCC > desks.\n\n"Editorial intent" — go.';
+        await runWireEdition(desk, captureSystem);
+      }),
+    );
+
+    expect(captured).toContain("What the Rookery's been saying lately (weigh it):");
+    expect(captured).toContain('"Editorial intent" — go.');
+  });
+
+  it("injects nothing when the blog context is empty (fail-open)", async () => {
+    const stub = await freshDesk("noblogctx");
+    let captured = "";
+    const captureSystem: ReporterRun = async ({ system, tools }) => {
+      captured = system;
+      return tools.find((t) => t.name === "submit_digest")!.function(digest);
+    };
+
+    await withStubbedFetch(() =>
+      runInDurableObject(stub, async (desk: Desk) => {
+        useWireSeed(desk);
+        desk.publish = async () => {};
+        desk.blogContext = async () => "";
+        await runWireEdition(desk, captureSystem);
+      }),
+    );
+
+    expect(captured).not.toContain("What the Rookery's been saying lately");
+  });
+
   it("stands down (no digest) → null, nothing published", async () => {
     const stub = await freshDesk("standdown");
     const published: unknown[] = [];

@@ -5,6 +5,7 @@ import {
   type ReporterTool,
   defaultReporterRun,
   fetchUrlText,
+  blogBlock,
 } from "./almanac";
 import { buildPost, postPath, zonedDay } from "./format";
 import { computeCost, type Usage } from "./cost";
@@ -155,8 +156,10 @@ export async function runWireEdition(
     },
   ];
 
+  const blog = await agent.blogContext();
   const system =
     `${seed.houseRules}\n\n---\n\n${seed.prompt}\n\n---\n\n` +
+    blogBlock(blog) +
     `Today is ${today} (UTC). Do NOT repeat any story you've already covered ` +
     `(recent titles): ${JSON.stringify(recent)}. Pull the top stories, pick the ` +
     `3–6 that genuinely matter, read deeper where it helps, then submit_digest. ` +

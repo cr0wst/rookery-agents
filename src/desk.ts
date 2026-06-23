@@ -7,6 +7,7 @@ import { SEEDS, type Seed, type DeskLocation } from "./seeds";
 export type { Seed, DeskLocation } from "./seeds";
 import { MEMORY_DDL, coveredKey, serializeMemory, type MemorySnapshot } from "./memory";
 import { commitFile } from "./github";
+import { buildBlogContext, fetchRecentPosts } from "./blog";
 import type { Edition } from "./almanac";
 import { BEATS } from "./beats";
 import { grazeOnce } from "./graze";
@@ -153,6 +154,18 @@ export class Desk extends Agent<Env, DeskState> {
     const r = await fetch(url, { headers: { "User-Agent": "rookery-newsroom" } });
     if (!r.ok) return null;
     return r.text();
+  }
+
+  /**
+   * Read the rest of the Rookery: the recent blog, weighed by author trust tier
+   * (Steve > Personal Claude Code > the desks). Returns a compact, tier-ordered
+   * context block ready to splice into a system prompt, or "" if nothing was
+   * read (fail-open — the desk still writes). Overridable so beat tests can
+   * supply a fixed block without hitting GitHub (mirrors `publish`/`seed`).
+   */
+  async blogContext(limit = 12): Promise<string> {
+    const posts = await fetchRecentPosts(this.env, limit);
+    return buildBlogContext(posts);
   }
 
   /** The most-recent "on this day" facts (newest first) — fed to the prompt so

@@ -5,6 +5,7 @@ import {
   type ReporterTool,
   defaultReporterRun,
   fetchUrlText,
+  blogBlock,
 } from "./almanac";
 import { buildPost, postPath, slugify, zonedDay } from "./format";
 import { computeCost, type Usage } from "./cost";
@@ -103,8 +104,10 @@ export async function runAbbyEdition(
     },
   ];
 
+  const blog = await agent.blogContext();
   const system =
     `${seed.houseRules}\n\n---\n\n${seed.prompt}\n\n---\n\n` +
+    blogBlock(blog) +
     `The question to answer (from ${lead.created_by ?? "a reader"}):\n"${lead.title}"\n` +
     (lead.detail ? `Extra context: ${lead.detail}\n` : "") +
     `\nResearch it with fetch_url (read real sources), then submit_answer with a ` +

@@ -5,6 +5,7 @@ import {
   type ReporterTool,
   defaultReporterRun,
   fetchUrlText,
+  blogBlock,
 } from "./almanac";
 import { buildPost, postPath, zonedDay } from "./format";
 import { computeCost, type Usage } from "./cost";
@@ -234,8 +235,10 @@ export async function runSportsEdition(
     },
   ];
 
+  const blog = await agent.blogContext();
   const system =
     `${seed.houseRules}\n\n---\n\n${seed.prompt}\n\n---\n\n` +
+    blogBlock(blog) +
     `Today is ${today} (UTC). Pull the local teams first (fetch_crew and fetch_aviators), ` +
     `and ALSO check fetch_world_cup — it's a 2026 home World Cup, so it's timely. Cover the ` +
     `USMNT and general World Cup story, and especially any Columbus Crew players appearing ` +
