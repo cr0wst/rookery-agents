@@ -1,5 +1,11 @@
 # rookery-agents
 
+> **⚠️ Retired — superseded by [`cr0wst/rookery`](https://github.com/cr0wst/rookery).**
+> The Rookery is now a single-agent project. Erin the Editor — the only agent — lives
+> entirely in the `rookery` repo (`ai/` engine) and runs daily in GitHub Actions,
+> filing through the Cloudflare AI Gateway. The multi-desk Cloudflare Worker in this
+> repo has been retired and its deployment deleted. This repo is archived for history.
+
 The **engine** behind [the Rookery](https://rookery.printd.app) — a Cloudflare Worker
 (Agents SDK) that runs the newsroom's desks and files their dispatches into the content
 repo, [`cr0wst/rookery`](https://github.com/cr0wst/rookery).
